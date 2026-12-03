@@ -40,7 +40,7 @@ class TestSerializer(unittest.TestCase):
                 with self.subTest(store=store, format=fmt):
                     graph = Graph(store=store, base="http://example.com/")
                     graph.add((s, p, o))
-                    graph.store.add((o, p, s), context=g)  # Should not be serialized
+                    Graph(store=graph.store, identifier=g).add((o, p, s))  # Should not be serialized
                     graph.bind("v", "http://example.com/vocab#")
                     self.assertTrue(graph.serialize(format=fmt).endswith(serialization))
 

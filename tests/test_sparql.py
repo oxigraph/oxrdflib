@@ -71,7 +71,7 @@ class SparqlTestCase(unittest.TestCase):
 
     def test_select_query_dataset_default_union(self) -> None:
         g = Dataset("Oxigraph", default_union=True)
-        g.add((EX.foo, RDF.type, EX.Entity, EX.graph))
+        g.add((EX.foo, RDF.type, EX.Entity, g.graph(EX.graph)))
         result = g.query("SELECT ?s WHERE { ?s ?p ?o }")
         self.assertEqual(
             json.loads(result.serialize(format="json").decode("utf-8")),
@@ -120,13 +120,13 @@ class SparqlTestCase(unittest.TestCase):
 
     def test_insert_where_update_conjunctive_graph(self) -> None:
         g = ConjunctiveGraph("Oxigraph")
-        g.add((EX.foo, RDF.type, EX.Entity, EX.g))
+        g.add((EX.foo, RDF.type, EX.Entity, g.get_context(EX.g)))
         g.update("INSERT { ?s a <http://example.com/Entity2> } WHERE { ?s a <http://example.com/Entity> }")
         self.assertIn((EX.foo, RDF.type, EX.Entity2), g)
 
     def test_insert_where_update_dataset_named_graph(self) -> None:
         g = Dataset("Oxigraph")
-        g.add((EX.foo, RDF.type, EX.Entity, EX.g))
+        g.add((EX.foo, RDF.type, EX.Entity, g.graph(EX.g)))
         g.update("INSERT { ?s a <http://example.com/Entity2> } WHERE { GRAPH ?g { ?s a <http://example.com/Entity> } }")
         self.assertIn((EX.foo, RDF.type, EX.Entity2, g.identifier), g)
 
@@ -138,7 +138,7 @@ class SparqlTestCase(unittest.TestCase):
 
     def test_insert_where_update_dataset_default_union(self) -> None:
         g = Dataset("Oxigraph", default_union=True)
-        g.add((EX.foo, RDF.type, EX.Entity, EX.g))
+        g.add((EX.foo, RDF.type, EX.Entity, g.graph(EX.g)))
         g.update("INSERT { ?s a <http://example.com/Entity2> } WHERE { ?s a <http://example.com/Entity> }")
         self.assertIn((EX.foo, RDF.type, EX.Entity2, g.identifier), g)
 

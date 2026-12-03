@@ -105,17 +105,9 @@ venv.bak/
 # mkdocs documentation
 /site
 
-# mypy
-.mypy_cache/
-.dmypy.json
-dmypy.json
-
 # Pyre type checker
 .pyre/
 
-
-# mypy
-.mypy_cache/
 data/.DS_Store
 .vscode/settings.json
 .DS_Store

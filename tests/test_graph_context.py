@@ -35,6 +35,8 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 """
 
+from __future__ import annotations
+
 import unittest
 
 from rdflib import BNode, ConjunctiveGraph, Graph, URIRef
@@ -55,7 +57,7 @@ class ContextTestCase(unittest.TestCase):
         self.c2 = URIRef("urn:context-2")
 
         # delete the graph for each test!
-        self.graph.remove((None, None, None))
+        self.graph.remove((None, None, None))  # ty: ignore[invalid-argument-type]
 
     def add_stuff(self) -> None:
         tarek = self.tarek
@@ -178,7 +180,8 @@ class ContextTestCase(unittest.TestCase):
 
         self.add_stuff_in_multiple_contexts()
 
-        def cid(c: URIRef) -> str:
+        def cid(c: URIRef | Graph) -> str:
+            assert isinstance(c, Graph)
             return c.identifier
 
         self.assertTrue(self.c1 in map(cid, self.graph.contexts()))
@@ -200,7 +203,7 @@ class ContextTestCase(unittest.TestCase):
 
     def test_remove_any(self) -> None:
         self.add_stuff_in_multiple_contexts()
-        self.graph.remove((None, None, None))
+        self.graph.remove((None, None, None))  # ty: ignore[invalid-argument-type]
         self.assertEqual(len(self.graph), 0)
 
     def test_triples(self) -> None:

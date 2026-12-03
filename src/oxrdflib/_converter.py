@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import cast
+
 import pyoxigraph as ox
 from rdflib import Graph
 from rdflib.graph import DATASET_DEFAULT_GRAPH_ID
@@ -9,43 +11,25 @@ from rdflib.term import BNode, Literal, Node, URIRef
 from oxrdflib._type import _Quad, _Triple, _TriplePattern
 
 
-def to_ox(
-    term: Node | _Triple | _Quad | Graph | None,
-    context: Graph | None = None,
-) -> ox.NamedNode | ox.BlankNode | ox.Literal | ox.DefaultGraph | ox.Quad | None:
-    """Convert an rdflib term to an Oxigraph term."""
-    if term is None:
-        return None
+def to_ox_graph_name(term: Graph | Node) -> ox.NamedNode | ox.BlankNode | ox.DefaultGraph:
+    if isinstance(term, Graph):
+        term = term.identifier
     if term == DATASET_DEFAULT_GRAPH_ID:
         return ox.DefaultGraph()
-    if isinstance(term, URIRef):
-        return ox.NamedNode(term)
-    if isinstance(term, BNode):
-        return ox.BlankNode(term)
-    if isinstance(term, Literal):
-        return ox.Literal(
-            term,
-            language=term.language,
-            datatype=ox.NamedNode(term.datatype) if term.datatype else None,
-        )
-    if isinstance(term, Graph):
-        return to_ox(term.identifier)
-    if isinstance(term, tuple):
-        if len(term) == 3:
-            return ox.Quad(
-                to_ox(term[0]),
-                to_ox(term[1]),
-                to_ox(term[2]),
-                to_ox(context),
-            )
-        if len(term) == 4:
-            return ox.Quad(
-                to_ox(term[0]),
-                to_ox(term[1]),
-                to_ox(term[2]),
-                to_ox(term[3]),
-            )
-    raise ValueError(f"Unexpected rdflib term: {term!r}")
+    return _to_ox_named_or_blank_node(term)
+
+
+def to_ox_quad(quad: _Triple | _Quad, context: Graph | None = None) -> ox.Quad:
+    if len(quad) == 4:
+        s, p, o, context = quad
+    else:
+        s, p, o = quad
+    return ox.Quad(
+        _to_ox_named_or_blank_node(s),
+        _to_ox_predicate(p),
+        to_ox_term(o),
+        to_ox_graph_name(context) if context is not None else None,
+    )
 
 
 def to_ox_quad_pattern(
@@ -59,18 +43,32 @@ def to_ox_quad_pattern(
     """Convert an rdflib quad pattern to an Oxigraph quad pattern."""
     (s, p, o) = triple
     return (
-        to_ox_term_pattern(s),
-        to_ox_term_pattern(p),
-        to_ox_term_pattern(o),
-        to_ox_term_pattern(context),
+        _to_ox_named_or_blank_node(s) if s is not None else None,
+        _to_ox_predicate(p) if p is not None else None,
+        to_ox_term(o) if o is not None else None,
+        to_ox_graph_name(context) if context is not None else None,
     )
 
 
-def to_ox_term_pattern(
-    term: URIRef | BNode | Literal | Graph | None,
-) -> ox.NamedNode | ox.BlankNode | ox.Literal | None:
-    if term is None:
-        return None
+def _to_ox_named_or_blank_node(term: Node) -> ox.NamedNode | ox.BlankNode:
+    if isinstance(term, URIRef):
+        return ox.NamedNode(term)
+    if isinstance(term, BNode):
+        return ox.BlankNode(term)
+    if isinstance(term, Literal):
+        raise TypeError(f"Expected an IRI or blank node, got {term!r}")
+    raise ValueError(f"Unexpected rdflib term: {term!r}")
+
+
+def _to_ox_predicate(term: Node) -> ox.NamedNode:
+    if isinstance(term, URIRef):
+        return ox.NamedNode(term)
+    if isinstance(term, (BNode, Literal)):
+        raise TypeError(f"Expected a predicate IRI, got {term!r}")
+    raise ValueError(f"Unexpected rdflib term: {term!r}")
+
+
+def to_ox_term(term: Node) -> ox.NamedNode | ox.BlankNode | ox.Literal:
     if isinstance(term, URIRef):
         return ox.NamedNode(term)
     if isinstance(term, BNode):
@@ -81,8 +79,6 @@ def to_ox_term_pattern(
             language=term.language,
             datatype=ox.NamedNode(term.datatype) if term.datatype else None,
         )
-    if isinstance(term, Graph):
-        return to_ox(term.identifier)
     raise ValueError(f"Unexpected rdflib term: {term!r}")
 
 
@@ -96,12 +92,11 @@ def from_ox_graph_name(
         return Graph(identifier=BNode(graph_name.value), store=store)
     if isinstance(graph_name, ox.DefaultGraph):
         return Graph(identifier=DATASET_DEFAULT_GRAPH_ID, store=store)
-    raise ValueError(f"Unexpected Oxigraph graph name: {graph_name!r}")
 
 
 def from_ox(
     term: ox.NamedNode | ox.BlankNode | ox.Literal | ox.Triple | None,
-) -> Node | tuple[Node, Node, Node] | None:
+) -> URIRef | BNode | Literal | _Triple | None:
     if term is None:
         return None
     if isinstance(term, ox.NamedNode):
@@ -113,5 +108,9 @@ def from_ox(
             return Literal(term.value, lang=term.language)
         return Literal(term.value, datatype=URIRef(term.datatype.value))
     if isinstance(term, ox.Triple):
-        return from_ox(term.subject), from_ox(term.predicate), from_ox(term.object)
-    raise ValueError(f"Unexpected Oxigraph term: {term!r}")
+        return from_ox_triple(term)
+
+
+def from_ox_triple(triple: ox.Triple | ox.Quad) -> _Triple:
+    # RDFLib's triple type does not model nested RDF 1.2 triples. Keep their tuple representation.
+    return cast("_Triple", (from_ox(triple.subject), from_ox(triple.predicate), from_ox(triple.object)))
