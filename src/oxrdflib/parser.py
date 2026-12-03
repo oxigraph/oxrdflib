@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from typing import Final
+from typing import IO, Final, cast
 
 from pyoxigraph import DefaultGraph, RdfFormat, parse
 from rdflib import Graph
@@ -14,7 +14,7 @@ from rdflib.parser import (
     create_input_source,
 )
 
-from oxrdflib._converter import from_ox, from_ox_graph_name, to_ox
+from oxrdflib._converter import from_ox_graph_name, from_ox_triple, to_ox_graph_name
 from oxrdflib.store import OxigraphStore
 
 __all__ = [
@@ -41,34 +41,29 @@ class _OxigraphParser(Parser, ABC):
         if encoding not in (None, "utf-8"):
             raise ParserError(f"Only the 'utf-8' encoding is supported, '{encoding}' given")
         base_iri = sink.absolutize(source.getPublicId() or source.getSystemId() or "")
-        args = {
-            "format": self._format,
-            "base_iri": base_iri,
-        }
-
         if isinstance(source, URLInputSource):
             source = create_input_source(source.url, format=self._format.file_extension)
+        path = None
+        data = None
         if isinstance(source, FileInputSource):
-            args["path"] = source.file.name
+            # FileInputSource requires a named file despite its broader annotation.
+            path = source.file.name  # ty: ignore[missing-union-attribute]
         else:
-            args["input"] = source.getByteStream()
+            # PyOxigraph accepts the file-like byte streams returned by RDFLib.
+            data = cast("IO[bytes] | None", source.getByteStream())
 
         if isinstance(sink.store, OxigraphStore):
-            if transactional:
-                sink.store._inner.load(**args, to_graph=to_ox(sink.identifier))
-            else:
-                sink.store._inner.bulk_load(**args, to_graph=to_ox(sink.identifier))
+            load = sink.store._inner.load if transactional else sink.store._inner.bulk_load
+            load(data, self._format, path=path, base_iri=base_iri, to_graph=to_ox_graph_name(sink.identifier))
         else:
             sink.store.addN(
                 (
-                    from_ox(quad.subject),
-                    from_ox(quad.predicate),
-                    from_ox(quad.object),
+                    *from_ox_triple(quad),
                     sink
                     if isinstance(quad.graph_name, DefaultGraph)
                     else from_ox_graph_name(quad.graph_name, sink.store),
                 )
-                for quad in parse(**args)
+                for quad in parse(data, self._format, path=path, base_iri=base_iri)
             )
 
     @property

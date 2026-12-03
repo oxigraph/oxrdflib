@@ -57,7 +57,8 @@ class DatasetTestCase(unittest.TestCase):
         self.c2 = URIRef("urn:context-2")
 
         # delete the graph for each test!
-        self.graph.remove((None, None, None))
+        # RDFLib accepts wildcards despite the annotation on ConjunctiveGraph.remove.
+        self.graph.remove((None, None, None))  # ty: ignore[invalid-argument-type]
         for c in self.graph.contexts():
             c.remove((None, None, None))
             self.assertEqual(len(c), 0)
